@@ -12,14 +12,27 @@
     body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; }
     .mbdk-red { background-color: #991b1b; }
     .mbdk-gold { border-color: #d97706; }
+
+    @media print {
+      body { background-color: #ffffff !important; font-size: 11px; }
+      .no-print { display: none !important; }
+      .print-break-inside { break-inside: avoid; page-break-inside: avoid; }
+      header { background-color: #991b1b !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .shadow-sm, .shadow-lg { box-shadow: none !important; }
+      .max-h-64 { max-height: none !important; overflow: visible !important; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col text-slate-800">
 
-  <!-- KONFIGURASI GOOGLE APPS SCRIPT -->
+  <!-- KONFIGURASI GOOGLE APPS SCRIPT & PIN URUSETIA -->
   <script>
     const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyZplzgQ82Er2xjxBElA1QOVy33UXx7INVJpGDQDjWyTYC938JWbRW4bI5QAtO_y3DOHw/exec";
+    const ADMIN_PIN = "2026"; // <-- Tukar Kod PIN Urusetia di sini jika perlu
   </script>
+
+  <!-- NOTIFIKASI MESEJ RINGKAS -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 no-print"></div>
 
   <!-- HEADER KORPORAT MBDK -->
   <header class="mbdk-red text-white shadow-lg border-b-4 mbdk-gold">
@@ -31,47 +44,74 @@
         <div>
           <h1 class="text-base md:text-xl font-bold tracking-wide leading-snug">DASHBOARD TINDAKAN MAKLUMBALAS MESYUARAT PENUTUP AUDIT</h1>
           <p class="text-xs text-amber-200 font-medium">Bahagian Audit Dalam • Majlis Bandaraya Diraja Klang (MBDK)</p>
+          <p id="roleBadge" class="text-[11px] mt-1 inline-block bg-black/30 px-2.5 py-0.5 rounded text-amber-100 font-semibold"></p>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 no-print">
         <span id="syncStatus" class="text-xs bg-red-950/80 px-3 py-1.5 rounded-full border border-red-700 flex items-center gap-1.5">
           <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> Menyambung pangkalan data...
         </span>
         <button onclick="loadFromSheets()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold text-xs px-3 py-2 rounded-lg flex items-center gap-1 shadow transition">
           <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Muat Semula
         </button>
+        <button onclick="exportToExcelCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-3 py-2 rounded-lg flex items-center gap-1 shadow transition">
+          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Muat Turun Excel
+        </button>
+        <button onclick="window.print()" class="bg-white/15 hover:bg-white/25 text-white border border-white/30 font-semibold text-xs px-3 py-2 rounded-lg flex items-center gap-1 shadow transition">
+          <i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak / PDF
+        </button>
       </div>
     </div>
   </header>
 
   <!-- NAVIGASI TAB UTAMA & PENAPIS MPA / JABATAN -->
-  <div class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <!-- PENAPIS MPA & JABATAN -->
-      <div class="flex flex-wrap items-center gap-2">
-        <label class="text-xs font-bold text-slate-600">MPA / TAHUN:</label>
-        <div class="flex items-center gap-1">
-          <input id="filterMpa" list="mpaList" onchange="renderAll()" placeholder="Contoh: MPA Bil. 1/2026" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-semibold bg-white w-48 focus:ring-2 focus:ring-red-700 focus:outline-none" />
-          <datalist id="mpaList"></datalist>
+  <div class="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- PENAPIS MPA, JABATAN & STATUS -->
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs font-bold text-slate-600">MPA / TAHUN:</label>
+          <div class="flex items-center gap-1">
+            <input id="filterMpa" list="mpaList" onchange="renderAll()" placeholder="Contoh: MPA Bil. 1/2026" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-semibold bg-white w-44 focus:ring-2 focus:ring-red-700 focus:outline-none" />
+            <datalist id="mpaList"></datalist>
+          </div>
+
+          <label class="text-xs font-bold text-slate-600 ml-1">JABATAN:</label>
+          <select id="filterDept" onchange="renderAll()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-medium max-w-xs bg-white">
+            <option value="ALL">Semua Jabatan (20 Jabatan MBDK)</option>
+          </select>
+
+          <label class="text-xs font-bold text-slate-600 ml-1">TAPISAN:</label>
+          <select id="filterApproval" onchange="renderAll()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-medium bg-white">
+            <option value="ALL">Semua Rekod</option>
+            <option value="UNANSWERED">📭 Belum Dihantar Jabatan</option>
+            <option value="PENDING">⏳ Menunggu Semakan Urusetia</option>
+            <option value="APPROVED">✅ Diluluskan</option>
+            <option value="REVISION">⚠️ Dipulangkan (Pindaan)</option>
+          </select>
         </div>
 
-        <label class="text-xs font-bold text-slate-600 ml-1">JABATAN:</label>
-        <select id="filterDept" onchange="renderAll()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-medium max-w-xs bg-white">
-          <option value="ALL">Semua Jabatan (20 Jabatan MBDK)</option>
-        </select>
+        <!-- BUTANG TUKAR PAPARAN -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnTabDashboard" onclick="switchView('dashboard')" class="bg-red-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
+            <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> Paparan Dashboard
+          </button>
+          <button id="btnTabManage" onclick="requestAdminAction(() => switchView('manage'))" class="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition">
+            <i data-lucide="folder-kanban" class="w-3.5 h-3.5"></i> Urus Kertas Mesyuarat & Arahan
+          </button>
+          <button id="btnShareAdmin" onclick="requestAdminAction(() => openShareModal())" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Kongsi Pautan
+          </button>
+        </div>
       </div>
 
-      <!-- BUTANG TUKAR PAPARAN (DASHBOARD VS PENGURUSAN ARAHAN) -->
-      <div class="flex flex-wrap items-center gap-2">
-        <button id="btnTabDashboard" onclick="switchView('dashboard')" class="bg-red-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 shadow transition">
-          <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> Paparan Dashboard
-        </button>
-        <button id="btnTabManage" onclick="switchView('manage')" class="bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition">
-          <i data-lucide="folder-kanban" class="w-3.5 h-3.5"></i> Urus Kertas Mesyuarat & Arahan
-        </button>
-        <button id="btnShareAdmin" onclick="openShareModal()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1.5 transition">
-          <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Kongsi Pautan
-        </button>
+      <!-- BARIS CARIAN KATA KUNCI -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div class="relative flex-1 min-w-[240px] max-w-md">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2"></i>
+          <input id="searchKeyword" oninput="renderDashboard()" type="text" placeholder="Cari kata kunci arahan, kertas mesyuarat, atau justifikasi..." class="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-red-700 focus:outline-none" />
+        </div>
+        <div id="activeFilterChips" class="flex flex-wrap items-center gap-1.5 text-xs"></div>
       </div>
     </div>
   </div>
@@ -83,29 +123,32 @@
     <!-- PAPARAN 1: DASHBOARD EKSEKUTIF, GRAF, JADUAL JABATAN & KAD -->
     <!-- ========================================================= -->
     <div id="viewDashboard" class="space-y-6">
-      <!-- KAD STATISTIK LAMPU ISYARAT -->
+      <!-- KAD STATISTIK LAMPU ISYARAT (BOLEH DIKLIK UNTUK TAPIS) -->
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <p class="text-xs font-bold text-slate-500 uppercase">Jumlah Arahan Pengerusi</p>
+        <div onclick="setTrafficFilter('ALL')" id="cardStatALL" class="cursor-pointer bg-white p-4 rounded-xl border-2 border-slate-800 shadow-sm transition hover:shadow-md">
+          <p class="text-xs font-bold text-slate-500 uppercase">Jumlah Tugasan Jabatan</p>
           <p id="statTotal" class="text-2xl font-extrabold text-slate-800 mt-1">0</p>
+          <p class="text-[11px] text-slate-400 mt-0.5 no-print">Klik untuk papar semua</p>
         </div>
-        <div class="bg-red-50 p-4 rounded-xl border border-red-200 shadow-sm">
+        <div onclick="setTrafficFilter('RED')" id="cardStatRED" class="cursor-pointer bg-red-50 p-4 rounded-xl border border-red-200 shadow-sm transition hover:shadow-md">
           <p class="text-xs font-bold text-red-700 uppercase flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-red-600"></span> Merah (Belum Laksana)</p>
           <p id="statRed" class="text-2xl font-extrabold text-red-700 mt-1">0</p>
+          <p class="text-[11px] text-red-500 mt-0.5 no-print">Klik untuk tapis Merah</p>
         </div>
-        <div class="bg-amber-50 p-4 rounded-xl border border-amber-200 shadow-sm">
+        <div onclick="setTrafficFilter('YELLOW')" id="cardStatYELLOW" class="cursor-pointer bg-amber-50 p-4 rounded-xl border border-amber-200 shadow-sm transition hover:shadow-md">
           <p class="text-xs font-bold text-amber-700 uppercase flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500"></span> Kuning (Dalam Pelaksanaan)</p>
           <p id="statYellow" class="text-2xl font-extrabold text-amber-700 mt-1">0</p>
+          <p class="text-[11px] text-amber-600 mt-0.5 no-print">Klik untuk tapis Kuning</p>
         </div>
-        <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-200 shadow-sm">
+        <div onclick="setTrafficFilter('GREEN')" id="cardStatGREEN" class="cursor-pointer bg-emerald-50 p-4 rounded-xl border border-emerald-200 shadow-sm transition hover:shadow-md">
           <p class="text-xs font-bold text-emerald-700 uppercase flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-600"></span> Hijau (Selesai Dilaksana)</p>
           <p id="statGreen" class="text-2xl font-extrabold text-emerald-700 mt-1">0</p>
+          <p class="text-[11px] text-emerald-600 mt-0.5 no-print">Klik untuk tapis Hijau</p>
         </div>
       </div>
 
       <!-- GRAF STATUS & JADUAL PRESTASI MENGIKUT JABATAN -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <!-- GRAF LAMPU ISYARAT -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 print-break-inside">
         <div class="lg:col-span-5 bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
           <div>
             <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wide">Graf Status Pelaksanaan Arahan</h2>
@@ -113,10 +156,13 @@
           </div>
           <div class="relative h-60 w-full flex items-center justify-center">
             <canvas id="trafficChart"></canvas>
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pb-6">
+              <span id="chartPercentText" class="text-2xl font-extrabold text-emerald-700">0%</span>
+              <span class="text-[10px] font-bold uppercase text-slate-400">Selesai</span>
+            </div>
           </div>
         </div>
 
-        <!-- JADUAL STATUS SETIAP JABATAN -->
         <div class="lg:col-span-7 bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col">
           <div class="flex items-center justify-between mb-3">
             <div>
@@ -154,11 +200,13 @@
     <!-- ========================================================= -->
     <!-- PAPARAN 2: RUANG KHAS URUS KERTAS MESYUARAT & ARAHAN       -->
     <!-- ========================================================= -->
-    <div id="viewManage" class="hidden space-y-6">
+    <div id="viewManage" class="hidden space-y-6 no-print">
       <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 class="text-base font-bold text-red-900">Pengurusan Kertas Mesyuarat & Arahan Pengerusi Mesyuarat</h2>
-          <p class="text-xs text-slate-600 mt-0.5">Langkah 1: Daftar <strong>Kertas Mesyuarat</strong> sekali sahaja. Langkah 2: Klik pada Kertas Mesyuarat tersebut untuk menambah beberapa <strong>Arahan Pengerusi Mesyuarat</strong> di bawahnya.</p>
+          <p class="text-xs text-slate-600 mt-0.5">
+            Jika satu arahan melibatkan <strong>banyak jabatan</strong>, sistem akan menjana <strong>rekod berasingan bagi setiap jabatan</strong> supaya jawapan & lampiran setiap jabatan tidak bercampur.
+          </p>
         </div>
         <div class="flex flex-wrap gap-2">
           <button onclick="copyPreviousMpa()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition">
@@ -170,7 +218,6 @@
         </div>
       </div>
 
-      <!-- SENARAI KERTAS MESYUARAT BERKUMPUL -->
       <div id="papersContainer" class="space-y-4"></div>
     </div>
 
@@ -182,9 +229,27 @@
   </footer>
 
   <!-- ========================================================= -->
+  <!-- MODAL PIN URUSETIA                                        -->
+  <!-- ========================================================= -->
+  <div id="pinModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 no-print">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 class="text-base font-bold text-red-900 flex items-center gap-1.5"><i data-lucide="lock" class="w-4 h-4"></i> Pengesahan Urusetia Audit</h3>
+        <button onclick="closeModal('pinModal')" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <p class="text-xs text-slate-600">Sila masukkan <strong>Kod PIN Urusetia</strong> untuk mengakses fungsi pentadbiran dan kelulusan.</p>
+      <input id="inpAdminPin" type="password" onkeydown="if(event.key==='Enter') verifyAdminPin()" placeholder="Masukkan PIN..." class="w-full border border-slate-300 rounded-lg p-2.5 text-center text-base font-bold tracking-widest" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('pinModal')" class="px-4 py-2 text-xs font-semibold bg-slate-200 rounded-lg">Batal</button>
+        <button onclick="verifyAdminPin()" class="px-4 py-2 text-xs font-semibold bg-red-800 text-white rounded-lg hover:bg-red-900">Sahkan PIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
   <!-- MODAL A: DAFTAR / EDIT KERTAS MESYUARAT (INDUK)           -->
   <!-- ========================================================= -->
-  <div id="paperModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
+  <div id="paperModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 no-print">
     <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4">
       <div class="flex justify-between items-center border-b pb-3">
         <h3 class="text-base font-bold text-red-900">Daftar / Kemaskini Kertas Mesyuarat</h3>
@@ -209,7 +274,7 @@
   <!-- ========================================================= -->
   <!-- MODAL B: TAMBAH / KEMASKINI ARAHAN & MAKLUMBALAS          -->
   <!-- ========================================================= -->
-  <div id="recordModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 overflow-y-auto">
+  <div id="recordModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 overflow-y-auto no-print">
     <div class="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b pb-3">
         <h2 id="modalTitle" class="text-lg font-bold text-red-900">Kemaskini Arahan & Maklumbalas</h2>
@@ -226,7 +291,11 @@
             <label class="block text-xs font-semibold mb-1">MPA / Tahun</label>
             <input id="inpRecordMpa" type="text" class="w-full border rounded-lg p-2 text-sm font-semibold bg-white" />
           </div>
-          <div class="sm:col-span-2">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Tarikh Akhir Maklum Balas</label>
+            <input id="inpDueDate" type="date" class="w-full border rounded-lg p-2 text-sm font-semibold bg-white" />
+          </div>
+          <div>
             <label class="block text-xs font-semibold mb-1">Kertas Mesyuarat</label>
             <input id="inpFinding" type="text" class="w-full border rounded-lg p-2 text-sm bg-white" />
           </div>
@@ -236,9 +305,18 @@
           <textarea id="inpDirective" rows="2" class="w-full border rounded-lg p-2 text-sm font-medium bg-white"></textarea>
         </div>
         <div>
-          <label class="block text-xs font-semibold mb-1">Pilih Jabatan Terlibat (20 Jabatan MBDK)</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-xs font-semibold">Jabatan Terlibat (20 Jabatan MBDK)</label>
+            <span class="text-[11px] text-red-700 font-semibold">* Pilih lebih dari 1 jabatan akan menjana kad berasingan setiap jabatan</span>
+          </div>
           <div id="deptCheckboxes" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto bg-white p-2.5 rounded-lg border text-xs"></div>
         </div>
+      </div>
+
+      <!-- PAPARAN ULASAN PINDAAN URUSETIA (JIKA DIPULANGKAN) -->
+      <div id="revisionBannerBox" class="hidden bg-red-100 border border-red-300 text-red-900 p-3.5 rounded-xl text-xs space-y-1">
+        <p class="font-bold flex items-center gap-1.5">⚠️ Catatan Pindaan Daripada Urusetia Audit:</p>
+        <p id="revisionBannerText" class="whitespace-pre-line"></p>
       </div>
 
       <!-- BAHAGIAN 2, 3, 4: JABATAN -->
@@ -293,11 +371,17 @@
             </select>
           </div>
         </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Ulasan / Catatan Semakan Urusetia (Untuk Jabatan)</label>
+          <textarea id="inpReviewRemark" rows="2" placeholder="Contoh: Sila kemukakan salinan resit atau gambar bukti pelaksanaan terkini." class="w-full border rounded-lg p-2 text-sm bg-white"></textarea>
+        </div>
       </div>
 
       <div class="flex justify-end gap-2 pt-3 border-t">
         <button onclick="closeModal('recordModal')" class="px-4 py-2 text-xs font-semibold bg-slate-200 rounded-lg">Batal</button>
-        <button onclick="saveRecord()" class="px-4 py-2 text-xs font-semibold bg-red-800 text-white rounded-lg hover:bg-red-900">Simpan Maklumbalas</button>
+        <button id="btnSaveRecord" onclick="saveRecord()" class="px-4 py-2 text-xs font-semibold bg-red-800 text-white rounded-lg hover:bg-red-900 flex items-center gap-1.5">
+          <span>Simpan Maklumbalas</span>
+        </button>
       </div>
     </div>
   </div>
@@ -305,9 +389,12 @@
   <!-- ========================================================= -->
   <!-- MODAL C: KONGSI PAUTAN KHAS JABATAN                       -->
   <!-- ========================================================= -->
-  <div id="shareModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
+  <div id="shareModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50 no-print">
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
-      <h2 class="text-base font-bold text-red-900">Jana Pautan Khas Jabatan MBDK</h2>
+      <div class="flex justify-between items-center border-b pb-3">
+        <h2 class="text-base font-bold text-red-900">Jana Pautan Khas Jabatan MBDK</h2>
+        <button onclick="closeModal('shareModal')" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
       <div>
         <label class="block text-xs font-semibold mb-1">Pilih Jabatan:</label>
         <select id="shareDeptSelect" onchange="generateShareUrl()" class="w-full border rounded-lg p-2 text-sm bg-white"></select>
@@ -350,10 +437,109 @@
     let tempFilesPart3 = [];
     let tempFilesPart4 = [];
     let trafficChartInstance = null;
+    let filterTraffic = 'ALL';
+    let isAdminVerified = sessionStorage.getItem('mbdk_admin_ok') === 'true';
+    let pendingAdminCallback = null;
+    let isUploadingFile = false;
+
+    /* Pembantu pembungkusan metadata tambahan (Tarikh Akhir & Ulasan Pindaan) tanpa ubah struktur Google Sheets */
+    function parseMeta(rawNote) {
+      if (!rawNote) return { fbDate: '', dueDate: '', reviewRemark: '' };
+      if (rawNote.startsWith('{')) {
+        try {
+          const obj = JSON.parse(rawNote);
+          return {
+            fbDate: obj.fbDate || '',
+            dueDate: obj.dueDate || '',
+            reviewRemark: obj.reviewRemark || ''
+          };
+        } catch (e) {
+          return { fbDate: rawNote, dueDate: '', reviewRemark: '' };
+        }
+      }
+      return { fbDate: rawNote, dueDate: '', reviewRemark: '' };
+    }
+
+    function encodeMeta(fbDate, dueDate, reviewRemark) {
+      if (!dueDate && !reviewRemark) return fbDate || '';
+      return JSON.stringify({
+        fbDate: fbDate || '',
+        dueDate: dueDate || '',
+        reviewRemark: reviewRemark || ''
+      });
+    }
+
+    function getTrafficLabelBM(code) {
+      if (code === 'GREEN') return 'Hijau (Selesai Dilaksana)';
+      if (code === 'YELLOW') return 'Kuning (Dalam Pelaksanaan)';
+      return 'Merah (Belum Laksana)';
+    }
+
+    function getApprovalLabelBM(code) {
+      if (code === 'APPROVED') return 'Diluluskan';
+      if (code === 'REVISION') return 'Dipulangkan untuk Pindaan';
+      return 'Menunggu Semakan';
+    }
+
+    function isRecordUnanswered(r) {
+      return !(r.justification || '').trim() &&
+             !(r.improvement || '').trim() &&
+             !(r.actionTaken || '').trim();
+    }
+
+    function isRecordOverdue(r) {
+      const meta = parseMeta(r.adminNote);
+      if (!meta.dueDate || r.trafficLight === 'GREEN') return false;
+      return getTodayISO() > meta.dueDate;
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      const colors = type === 'error' ? 'bg-red-800 text-white border-red-950' :
+                     type === 'warn' ? 'bg-amber-500 text-slate-950 border-amber-600' :
+                     'bg-slate-900 text-white border-slate-700';
+      toast.className = `${colors} border px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transition-all duration-300`;
+      toast.innerHTML = `<span>${type === 'error' ? '❌' : type === 'warn' ? '⚠️' : '✅'}</span><span>${msg}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function requestAdminAction(callback) {
+      if (ROLE !== 'admin') return;
+      if (isAdminVerified) {
+        callback();
+      } else {
+        pendingAdminCallback = callback;
+        document.getElementById('inpAdminPin').value = '';
+        openModal('pinModal');
+        setTimeout(() => document.getElementById('inpAdminPin').focus(), 100);
+      }
+    }
+
+    function verifyAdminPin() {
+      const entered = document.getElementById('inpAdminPin').value.trim();
+      if (entered === ADMIN_PIN) {
+        isAdminVerified = true;
+        sessionStorage.setItem('mbdk_admin_ok', 'true');
+        closeModal('pinModal');
+        showToast('Akses Urusetia berjaya disahkan');
+        renderAll();
+        if (pendingAdminCallback) {
+          const cb = pendingAdminCallback;
+          pendingAdminCallback = null;
+          cb();
+        }
+      } else {
+        showToast('Kod PIN Urusetia tidak sah!', 'error');
+      }
+    }
 
     function getTodayISO() {
-      const now = new Date();
-      return now.toISOString().split('T')[0];
+      return new Date().toISOString().split('T')[0];
     }
 
     function formatDisplayDate(isoStr) {
@@ -372,19 +558,22 @@
       DEPARTMENTS.forEach(d => {
         filterDept.innerHTML += `<option value="${d}">${d}</option>`;
         shareDept.innerHTML += `<option value="${d}">${d}</option>`;
-        checkboxes.innerHTML += `<label class="flex items-center gap-1.5"><input type="checkbox" value="${d}" class="dept-cb"> <span>${d}</span></label>`;
+        checkboxes.innerHTML += `<label class="flex items-center gap-1.5 cursor-pointer hover:bg-slate-50 p-1 rounded"><input type="checkbox" value="${d}" class="dept-cb"> <span>${d}</span></label>`;
       });
 
-      // Tetapkan nilai lalai MPA / Tahun
       document.getElementById('filterMpa').value = "MPA Bil. 1/2026";
 
+      const roleBadge = document.getElementById('roleBadge');
       if (ROLE === 'dept') {
         document.getElementById('btnTabManage').classList.add('hidden');
         document.getElementById('btnShareAdmin').classList.add('hidden');
+        roleBadge.innerText = `Mod Jabatan: ${TARGET_DEPT || 'Umum'} (${ACCESS_MODE === 'view' ? 'Paparan Sahaja' : 'Isi Maklumbalas'})`;
         if (TARGET_DEPT) {
           filterDept.value = TARGET_DEPT;
           filterDept.disabled = true;
         }
+      } else {
+        roleBadge.innerText = 'Mod Urusetia Bahagian Audit Dalam';
       }
       loadFromSheets();
     }
@@ -422,20 +611,45 @@
         }
       } catch (e) {
         setStatus('Gagal memuatkan data', 'red');
+        showToast('Gagal menyambung ke pangkalan data', 'error');
       }
     }
 
-    async function syncToSheets() {
-      setStatus('Menyimpan data...', 'amber');
+    async function syncSafeChanges(upsertedList = [], deletedIds = []) {
+      setStatus('Menyelaras data...', 'amber');
       try {
+        const resLatest = await fetch(GAS_WEB_APP_URL);
+        const latestData = await resLatest.json();
+        let mergedRecords = (latestData.status === 'success' && Array.isArray(latestData.records))
+          ? latestData.records
+          : [...allRecords];
+
+        if (deletedIds.length > 0) {
+          mergedRecords = mergedRecords.filter(r => !deletedIds.includes(r.id));
+        }
+
+        upsertedList.forEach(item => {
+          if (item.directive !== '__PAPER_PLACEHOLDER__') {
+            mergedRecords = mergedRecords.filter(x => !(x.directive === '__PAPER_PLACEHOLDER__' && x.finding === item.finding && x.month === item.month));
+          }
+          const idx = mergedRecords.findIndex(x => x.id === item.id);
+          if (idx >= 0) mergedRecords[idx] = item;
+          else mergedRecords.push(item);
+        });
+
         await fetch(GAS_WEB_APP_URL, {
           method: 'POST',
-          body: JSON.stringify({ action: 'saveAll', records: allRecords })
+          body: JSON.stringify({ action: 'saveAll', records: mergedRecords })
         });
+
+        allRecords = mergedRecords;
         updateMpaDatalist();
+        renderAll();
         setStatus('Telah disimpan', 'emerald');
+        showToast('Rekod berjaya disimpan ke pangkalan data');
       } catch (e) {
         setStatus('Ralat semasa menyimpan', 'red');
+        showToast('Ralat semasa menyimpan data. Sila cuba lagi.', 'error');
       }
     }
 
@@ -451,17 +665,31 @@
       datalist.innerHTML = mpas.map(m => `<option value="${m}">`).join('');
     }
 
+    function setTrafficFilter(status) {
+      filterTraffic = (filterTraffic === status && status !== 'ALL') ? 'ALL' : status;
+      ['ALL', 'RED', 'YELLOW', 'GREEN'].forEach(st => {
+        const card = document.getElementById('cardStat' + st);
+        if (filterTraffic === st) {
+          card.classList.add('ring-2', 'ring-slate-900');
+        } else {
+          card.classList.remove('ring-2', 'ring-slate-900');
+        }
+      });
+      renderDashboard();
+    }
+
     function renderAll() {
       renderDashboard();
       renderManagePapers();
       lucide.createIcons();
     }
 
-    function getFilteredRecords() {
+    function getBaseFilteredRecords() {
       const mpa = document.getElementById('filterMpa').value.trim();
       const dept = document.getElementById('filterDept').value;
+      const approval = document.getElementById('filterApproval').value;
+      const keyword = (document.getElementById('searchKeyword').value || '').trim().toLowerCase();
 
-      // Hanya ambil rekod arahan sebenar (bukan placeholder kertas mesyuarat kosong)
       let filtered = allRecords.filter(r => r.directive && r.directive !== '__PAPER_PLACEHOLDER__');
       if (mpa) {
         filtered = filtered.filter(r => (r.month || '').toLowerCase() === mpa.toLowerCase());
@@ -469,91 +697,153 @@
       if (dept !== 'ALL') {
         filtered = filtered.filter(r => (r.departments || []).includes(dept));
       }
+      if (approval === 'UNANSWERED') {
+        filtered = filtered.filter(r => isRecordUnanswered(r));
+      } else if (approval !== 'ALL') {
+        filtered = filtered.filter(r => (r.approvalStatus || 'PENDING') === approval);
+      }
       if (ROLE === 'dept' && ACCESS_MODE === 'view') {
         filtered = filtered.filter(r => r.approvalStatus === 'APPROVED');
+      }
+      if (keyword) {
+        filtered = filtered.filter(r =>
+          (r.directive || '').toLowerCase().includes(keyword) ||
+          (r.finding || '').toLowerCase().includes(keyword) ||
+          (r.justification || '').toLowerCase().includes(keyword) ||
+          (r.actionTaken || '').toLowerCase().includes(keyword) ||
+          (r.departments || []).join(' ').toLowerCase().includes(keyword)
+        );
       }
       return filtered;
     }
 
     function renderDashboard() {
-      const filtered = getFilteredRecords();
-      const redCount = filtered.filter(r => r.trafficLight === 'RED').length;
-      const yellowCount = filtered.filter(r => r.trafficLight === 'YELLOW').length;
-      const greenCount = filtered.filter(r => r.trafficLight === 'GREEN').length;
+      const baseFiltered = getBaseFilteredRecords();
+      const redCount = baseFiltered.filter(r => r.trafficLight === 'RED').length;
+      const yellowCount = baseFiltered.filter(r => r.trafficLight === 'YELLOW').length;
+      const greenCount = baseFiltered.filter(r => r.trafficLight === 'GREEN').length;
 
-      document.getElementById('statTotal').innerText = filtered.length;
+      document.getElementById('statTotal').innerText = baseFiltered.length;
       document.getElementById('statRed').innerText = redCount;
       document.getElementById('statYellow').innerText = yellowCount;
       document.getElementById('statGreen').innerText = greenCount;
-      document.getElementById('recordCountLabel').innerText = `Memaparkan ${filtered.length} arahan`;
+
+      const pct = baseFiltered.length > 0 ? Math.round((greenCount / baseFiltered.length) * 100) : 0;
+      document.getElementById('chartPercentText').innerText = `${pct}%`;
 
       renderChart(redCount, yellowCount, greenCount);
       renderDeptSummaryTable();
 
+      const displayRecords = filterTraffic === 'ALL'
+        ? baseFiltered
+        : baseFiltered.filter(r => r.trafficLight === filterTraffic);
+
+      document.getElementById('recordCountLabel').innerText = `Memaparkan ${displayRecords.length} rekod tindakan jabatan`;
+
+      // Cip tapisan aktif dalam Bahasa Melayu penuh
+      const chips = [];
+      if (filterTraffic !== 'ALL') {
+        chips.push(`<span class="bg-slate-800 text-white px-2.5 py-0.5 rounded-full flex items-center gap-1">Status Lampu Isyarat: ${getTrafficLabelBM(filterTraffic)} <button onclick="setTrafficFilter('ALL')" class="ml-1 font-bold">×</button></span>`);
+      }
+      document.getElementById('activeFilterChips').innerHTML = chips.join('');
+
       const container = document.getElementById('recordsContainer');
-      if (filtered.length === 0) {
-        container.innerHTML = `<div class="bg-white p-8 rounded-xl border text-center text-slate-500 text-sm">Tiada rekod arahan pengerusi mesyuarat ditemui untuk MPA / tapisan ini.</div>`;
+      if (displayRecords.length === 0) {
+        container.innerHTML = `<div class="bg-white p-8 rounded-xl border text-center text-slate-500 text-sm">Tiada rekod arahan pengerusi mesyuarat ditemui untuk tapisan semasa.</div>`;
         return;
       }
 
-      container.innerHTML = filtered.map(r => {
+      container.innerHTML = displayRecords.map(r => {
+        const meta = parseMeta(r.adminNote);
+        const overdue = isRecordOverdue(r);
+        const unanswered = isRecordUnanswered(r);
+
         const badge = r.trafficLight === 'GREEN' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' :
                       r.trafficLight === 'YELLOW' ? 'bg-amber-100 text-amber-800 border-amber-300' :
                       'bg-red-100 text-red-800 border-red-300';
         const label = r.trafficLight === 'GREEN' ? '🟢 HIJAU (SELESAI)' :
                       r.trafficLight === 'YELLOW' ? '🟡 KUNING (DALAM PELAKSANAAN)' : '🔴 MERAH (BELUM LAKSANA)';
         const canEdit = ROLE === 'admin' || (ROLE === 'dept' && ACCESS_MODE === 'draft');
-        const dateBadge = r.adminNote ? `<span class="inline-flex items-center gap-1 text-[11px] bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded font-medium">📅 Dijawab: ${formatDisplayDate(r.adminNote)}</span>` : '';
+
+        const dateBadge = meta.fbDate
+          ? `<span class="inline-flex items-center gap-1 text-[11px] bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded font-medium">📅 Dijawab: ${formatDisplayDate(meta.fbDate)}</span>`
+          : '';
+        const dueBadge = meta.dueDate
+          ? `<span class="inline-flex items-center gap-1 text-[11px] ${overdue ? 'bg-red-600 text-white font-bold' : 'bg-slate-100 text-slate-700 border border-slate-200 font-medium'} px-2 py-0.5 rounded">${overdue ? '⚠️ Lewat Tempoh • ' : '⏰ '}Tarikh Akhir: ${formatDisplayDate(meta.dueDate)}</span>`
+          : '';
+        const unansweredBadge = unanswered
+          ? `<span class="inline-flex items-center gap-1 text-[11px] bg-orange-50 text-orange-800 border border-orange-200 px-2 py-0.5 rounded font-semibold">📭 Belum Dihantar Jabatan</span>`
+          : '';
+
+        const approvalBadge = r.approvalStatus === 'APPROVED'
+          ? '<span class="text-emerald-700 font-bold">✅ Diluluskan</span>'
+          : r.approvalStatus === 'REVISION'
+          ? '<span class="text-red-700 font-bold">⚠️ Dipulangkan untuk Pindaan</span>'
+          : '<span class="text-amber-700 font-bold">⏳ Menunggu Semakan</span>';
 
         return `
-          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3 hover:border-slate-300 transition">
+          <div class="bg-white rounded-xl border ${overdue ? 'border-red-300' : 'border-slate-200'} shadow-sm p-5 space-y-3 hover:border-slate-300 transition print-break-inside">
             <div class="flex flex-wrap justify-between items-start gap-3 border-b pb-3">
               <div class="space-y-1.5 max-w-4xl">
-                <!-- KERTAS MESYUARAT (LEBIH KECIL DI ATAS) -->
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                     📄 ${r.finding || 'Tiada Kertas Mesyuarat'}
                   </span>
+                  ${dueBadge}
                   ${dateBadge}
+                  ${unansweredBadge}
                 </div>
-                <!-- ARAHAN PENGERUSI MESYUARAT (LEBIH BESAR & TEBAL) -->
                 <h3 class="text-base md:text-lg font-extrabold text-slate-900 leading-snug">
                   ${r.directive}
                 </h3>
-                <!-- SENARAI JABATAN TERLIBAT -->
-                <div class="flex flex-wrap gap-1 pt-0.5">
-                  ${(r.departments || []).map(d => `<span class="bg-red-50 text-red-800 border border-red-200 text-[11px] font-semibold px-2 py-0.5 rounded">${d}</span>`).join('')}
+                <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span class="text-[11px] font-bold text-slate-500">Tindakan Oleh:</span>
+                  ${(r.departments || []).map(d => `<span class="bg-red-800 text-white text-xs font-bold px-2.5 py-0.5 rounded-md shadow-xs">${d}</span>`).join('')}
                 </div>
               </div>
 
               <div class="flex items-center gap-2">
                 <span class="text-xs font-bold px-2.5 py-1 rounded-full border ${badge}">${label}</span>
-                ${canEdit ? `<button onclick="openEditModal('${r.id}')" class="bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-slate-900">Kemaskini</button>` : ''}
-                ${ROLE === 'admin' ? `<button onclick="deleteRecord('${r.id}')" class="bg-red-100 text-red-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg hover:bg-red-200">Padam</button>` : ''}
+                ${canEdit ? `<button onclick="handleEditClick('${r.id}')" class="no-print bg-slate-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-slate-900">Kemaskini</button>` : ''}
+                ${ROLE === 'admin' ? `<button onclick="requestAdminAction(() => deleteRecord('${r.id}'))" class="no-print bg-red-100 text-red-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg hover:bg-red-200">Padam</button>` : ''}
               </div>
             </div>
+
+            ${meta.reviewRemark ? `
+              <div class="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-900">
+                <span class="font-bold">Catatan Semakan Urusetia:</span> ${meta.reviewRemark}
+              </div>
+            ` : ''}
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div class="bg-slate-50 p-3 rounded-lg">
                 <p class="font-bold text-slate-700 mb-1">Justifikasi Jabatan</p>
-                <p class="text-slate-600">${r.justification || '-'}</p>
+                <p class="text-slate-600 whitespace-pre-line">${r.justification || '-'}</p>
               </div>
               <div class="bg-slate-50 p-3 rounded-lg">
                 <p class="font-bold text-slate-700 mb-1">Penambahbaikan & Tindakan</p>
-                <p class="text-slate-600">${r.improvement || '-'} / ${r.actionTaken || '-'}</p>
+                <p class="text-slate-600 whitespace-pre-line">${r.improvement || '-'} / ${r.actionTaken || '-'}</p>
                 <div class="mt-1.5 space-y-1">
                   ${[...(r.filesPart3 || []), ...(r.filesPart4 || [])].map(f => `<a href="${f.url}" target="_blank" class="block text-blue-600 hover:underline font-medium">📎 ${f.name}</a>`).join('')}
                 </div>
               </div>
               <div class="bg-amber-50/60 p-3 rounded-lg border border-amber-100">
                 <p class="font-bold text-amber-900 mb-1">Penilaian Impak Urusetia</p>
-                <p class="text-slate-700">${r.impact || 'Belum dinilai'}</p>
-                <p class="mt-1 text-[11px] font-semibold text-slate-500">Tapisan: ${r.approvalStatus || 'PENDING'}</p>
+                <p class="text-slate-700 whitespace-pre-line">${r.impact || 'Belum dinilai'}</p>
+                <p class="mt-1.5 text-[11px]">Tapisan: ${approvalBadge}</p>
               </div>
             </div>
           </div>
         `;
       }).join('');
+    }
+
+    function handleEditClick(id) {
+      if (ROLE === 'admin') {
+        requestAdminAction(() => openEditModal(id));
+      } else {
+        openEditModal(id);
+      }
     }
 
     function renderChart(red, yellow, green) {
@@ -573,6 +863,7 @@
           }]
         },
         options: {
+          cutout: '66%',
           responsive: true,
           maintainAspectRatio: false,
           plugins: {
@@ -630,7 +921,6 @@
         mpaRecords = mpaRecords.filter(r => (r.month || '').toLowerCase() === mpa.toLowerCase());
       }
 
-      // Kumpulkan mengikut tajuk Kertas Mesyuarat (finding)
       const groups = {};
       mpaRecords.forEach(r => {
         const title = r.finding || 'Kertas Mesyuarat Umum';
@@ -648,7 +938,7 @@
 
       container.innerHTML = titles.map(title => {
         const items = groups[title];
-        const safeTitle = title.replace(/'/g, "\'");
+        const safeTitle = title.replace(/'/g, "\\'");
         return `
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="bg-slate-900 text-white p-4 flex flex-wrap items-center justify-between gap-3">
@@ -666,20 +956,25 @@
 
             <div class="divide-y divide-slate-200">
               ${items.length === 0 ? `<p class="p-4 text-xs text-slate-500 italic">Tiada arahan ditambah di bawah kertas mesyuarat ini lagi.</p>` :
-                items.map((item, idx) => `
+                items.map((item, idx) => {
+                  const meta = parseMeta(item.adminNote);
+                  return `
                   <div class="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50">
                     <div class="space-y-1 max-w-3xl">
                       <p class="text-sm font-bold text-slate-900">${idx + 1}. ${item.directive}</p>
-                      <div class="flex flex-wrap gap-1">
-                        ${(item.departments || []).map(d => `<span class="bg-red-50 text-red-800 border border-red-200 text-[10px] font-semibold px-2 py-0.5 rounded">${d}</span>`).join('')}
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        ${(item.departments || []).map(d => `<span class="bg-red-800 text-white text-[11px] font-semibold px-2 py-0.5 rounded">${d}</span>`).join('')}
+                        <span class="text-[11px] text-slate-600 ml-1">Status: <strong>${getTrafficLabelBM(item.trafficLight)}</strong> • ${getApprovalLabelBM(item.approvalStatus)}</span>
+                        ${meta.dueDate ? `<span class="text-[11px] text-slate-500">• Tarikh Akhir: <strong>${formatDisplayDate(meta.dueDate)}</strong></span>` : ''}
                       </div>
                     </div>
                     <div class="flex items-center gap-2">
-                      <button onclick="openEditModal('${item.id}')" class="bg-slate-800 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-slate-900">Edit Arahan</button>
+                      <button onclick="openEditModal('${item.id}')" class="bg-slate-800 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-slate-900">Edit / Semak</button>
                       <button onclick="deleteRecord('${item.id}')" class="bg-red-100 text-red-700 text-xs px-2.5 py-1.5 rounded-lg hover:bg-red-200">Padam</button>
                     </div>
                   </div>
-                `).join('')
+                `;
+                }).join('')
               }
             </div>
           </div>
@@ -700,21 +995,23 @@
       const newTitle = document.getElementById('inpPaperTitle').value.trim();
 
       if (!newMpa || !newTitle) {
-        alert('Sila lengkapkan MPA/Tahun dan Tajuk Kertas Mesyuarat.');
+        showToast('Sila lengkapkan MPA/Tahun dan Tajuk Kertas Mesyuarat.', 'warn');
         return;
       }
 
       document.getElementById('filterMpa').value = newMpa;
+      const changed = [];
 
       if (oldTitle) {
         allRecords.forEach(r => {
           if (r.finding === oldTitle) {
             r.finding = newTitle;
             r.month = newMpa;
+            changed.push(r);
           }
         });
       } else {
-        allRecords.push({
+        changed.push({
           id: 'PAPER-' + Date.now(),
           month: newMpa,
           year: '2026',
@@ -735,8 +1032,7 @@
       }
 
       closeModal('paperModal');
-      renderAll();
-      await syncToSheets();
+      await syncSafeChanges(changed, []);
     }
 
     function openAddDirectiveForPaper(paperTitle) {
@@ -744,6 +1040,7 @@
       document.getElementById('editId').value = '';
       document.getElementById('inpRecordMpa').value = currentMpa;
       document.getElementById('inpFinding').value = paperTitle;
+      document.getElementById('inpDueDate').value = '';
       document.getElementById('inpDirective').value = '';
       document.getElementById('inpFeedbackDate').value = '';
       document.getElementById('inpJustification').value = '';
@@ -752,6 +1049,8 @@
       document.getElementById('inpImpact').value = '';
       document.getElementById('inpTraffic').value = 'RED';
       document.getElementById('inpApproval').value = 'PENDING';
+      document.getElementById('inpReviewRemark').value = '';
+      document.getElementById('revisionBannerBox').classList.add('hidden');
       tempFilesPart3 = [];
       tempFilesPart4 = [];
       renderFileLists();
@@ -763,18 +1062,30 @@
     function openEditModal(id) {
       const r = allRecords.find(x => x.id === id);
       if (!r) return;
+      const meta = parseMeta(r.adminNote);
+
       document.getElementById('editId').value = r.id;
       document.getElementById('inpRecordMpa').value = r.month || '';
       document.getElementById('inpFinding').value = r.finding || '';
+      document.getElementById('inpDueDate').value = meta.dueDate || '';
       document.getElementById('inpDirective').value = r.directive || '';
-      // Auto isi tarikh semasa jika jabatan membuka borang dan tarikh belum diisi
-      document.getElementById('inpFeedbackDate').value = r.adminNote || (ROLE === 'dept' ? getTodayISO() : '');
+      document.getElementById('inpFeedbackDate').value = meta.fbDate || (ROLE === 'dept' ? getTodayISO() : '');
       document.getElementById('inpJustification').value = r.justification || '';
       document.getElementById('inpImprovement').value = r.improvement || '';
       document.getElementById('inpActionTaken').value = r.actionTaken || '';
       document.getElementById('inpImpact').value = r.impact || '';
       document.getElementById('inpTraffic').value = r.trafficLight || 'RED';
       document.getElementById('inpApproval').value = r.approvalStatus || 'PENDING';
+      document.getElementById('inpReviewRemark').value = meta.reviewRemark || '';
+
+      const revBox = document.getElementById('revisionBannerBox');
+      if (meta.reviewRemark) {
+        revBox.classList.remove('hidden');
+        document.getElementById('revisionBannerText').innerText = meta.reviewRemark;
+      } else {
+        revBox.classList.add('hidden');
+      }
+
       tempFilesPart3 = [...(r.filesPart3 || [])];
       tempFilesPart4 = [...(r.filesPart4 || [])];
       renderFileLists();
@@ -787,6 +1098,7 @@
       const isDept = ROLE === 'dept';
       document.getElementById('inpRecordMpa').disabled = isDept;
       document.getElementById('inpFinding').disabled = isDept;
+      document.getElementById('inpDueDate').disabled = isDept;
       document.getElementById('inpDirective').disabled = isDept;
       document.querySelectorAll('.dept-cb').forEach(cb => cb.disabled = isDept);
       document.getElementById('adminReviewSection').classList.toggle('hidden', isDept);
@@ -795,7 +1107,12 @@
     async function uploadEvidence(input, targetArray) {
       const file = input.files[0];
       if (!file) return;
+      isUploadingFile = true;
+      const btnSave = document.getElementById('btnSaveRecord');
+      btnSave.disabled = true;
+      btnSave.classList.add('opacity-50', 'cursor-not-allowed');
       setStatus(`Memuat naik ${file.name}...`, 'amber');
+
       const reader = new FileReader();
       reader.onload = async function() {
         const base64 = reader.result.split(',')[1];
@@ -817,9 +1134,15 @@
             renderFileLists();
             input.value = '';
             setStatus('Fail berjaya dimuat naik', 'emerald');
+            showToast(`Fail "${data.name}" berjaya dimuat naik`);
           }
         } catch (err) {
           setStatus('Gagal memuat naik fail', 'red');
+          showToast('Gagal memuat naik lampiran', 'error');
+        } finally {
+          isUploadingFile = false;
+          btnSave.disabled = false;
+          btnSave.classList.remove('opacity-50', 'cursor-not-allowed');
         }
       };
       reader.readAsDataURL(file);
@@ -827,11 +1150,8 @@
 
     function removeAttachment(targetArray, index) {
       if (!confirm('Padam lampiran ini?')) return;
-      if (targetArray === 'filesPart3') {
-        tempFilesPart3.splice(index, 1);
-      } else {
-        tempFilesPart4.splice(index, 1);
-      }
+      if (targetArray === 'filesPart3') tempFilesPart3.splice(index, 1);
+      else tempFilesPart4.splice(index, 1);
       renderFileLists();
     }
 
@@ -852,18 +1172,28 @@
     }
 
     async function saveRecord() {
-      const id = document.getElementById('editId').value || 'AUD-' + Date.now();
-      const selectedDepts = Array.from(document.querySelectorAll('.dept-cb:checked')).map(cb => cb.value);
-      const mpaVal = document.getElementById('inpRecordMpa').value.trim();
-      const paperTitle = document.getElementById('inpFinding').value.trim();
-      const directiveVal = document.getElementById('inpDirective').value.trim();
-
-      if (!directiveVal) {
-        alert('Sila isi Arahan Pengerusi Mesyuarat.');
+      if (isUploadingFile) {
+        showToast('Sila tunggu muat naik fail selesai dahulu.', 'warn');
         return;
       }
 
-      // Auto isi tarikh semasa jika maklumbalas diisi tetapi tarikh masih kosong
+      const existingId = document.getElementById('editId').value;
+      const selectedDepts = Array.from(document.querySelectorAll('.dept-cb:checked')).map(cb => cb.value);
+      const mpaVal = document.getElementById('inpRecordMpa').value.trim();
+      const paperTitle = document.getElementById('inpFinding').value.trim();
+      const dueDateVal = document.getElementById('inpDueDate').value;
+      const directiveVal = document.getElementById('inpDirective').value.trim();
+      const reviewRemarkVal = document.getElementById('inpReviewRemark').value.trim();
+
+      if (!directiveVal) {
+        showToast('Sila isi Arahan Pengerusi Mesyuarat.', 'warn');
+        return;
+      }
+      if (selectedDepts.length === 0) {
+        showToast('Sila pilih sekurang-kurangnya satu jabatan terlibat.', 'warn');
+        return;
+      }
+
       let fbDate = document.getElementById('inpFeedbackDate').value;
       const hasFeedback = document.getElementById('inpJustification').value.trim() ||
                           document.getElementById('inpImprovement').value.trim() ||
@@ -872,11 +1202,11 @@
         fbDate = getTodayISO();
       }
 
-      const record = {
-        id,
+      const encodedNote = encodeMeta(fbDate, dueDateVal, reviewRemarkVal);
+
+      const basePayload = {
         month: mpaVal,
         year: '2026',
-        departments: selectedDepts,
         finding: paperTitle,
         directive: directiveVal,
         justification: document.getElementById('inpJustification').value,
@@ -887,27 +1217,51 @@
         impact: document.getElementById('inpImpact').value,
         trafficLight: document.getElementById('inpTraffic').value,
         approvalStatus: ROLE === 'dept' ? 'PENDING' : document.getElementById('inpApproval').value,
-        adminNote: fbDate,
+        adminNote: encodedNote,
         updatedAt: new Date().toISOString()
       };
 
-      // Buang placeholder kertas mesyuarat jika sudah ada arahan sebenar di bawahnya
-      allRecords = allRecords.filter(x => !(x.directive === '__PAPER_PLACEHOLDER__' && x.finding === paperTitle && x.month === mpaVal));
+      const recordsToUpsert = [];
 
-      const idx = allRecords.findIndex(x => x.id === id);
-      if (idx >= 0) allRecords[idx] = record;
-      else allRecords.push(record);
+      if (!existingId) {
+        selectedDepts.forEach((deptName, i) => {
+          recordsToUpsert.push({
+            ...JSON.parse(JSON.stringify(basePayload)),
+            id: `AUD-${Date.now()}-${i}-${Math.floor(Math.random() * 100)}`,
+            departments: [deptName]
+          });
+        });
+      } else {
+        recordsToUpsert.push({
+          ...JSON.parse(JSON.stringify(basePayload)),
+          id: existingId,
+          departments: [selectedDepts[0]]
+        });
+        for (let i = 1; i < selectedDepts.length; i++) {
+          recordsToUpsert.push({
+            ...JSON.parse(JSON.stringify(basePayload)),
+            id: `AUD-${Date.now()}-${i}-${Math.floor(Math.random() * 100)}`,
+            departments: [selectedDepts[i]],
+            justification: '',
+            improvement: '',
+            filesPart3: [],
+            actionTaken: '',
+            filesPart4: [],
+            impact: '',
+            trafficLight: 'RED',
+            approvalStatus: 'PENDING',
+            adminNote: encodeMeta('', dueDateVal, '')
+          });
+        }
+      }
 
       closeModal('recordModal');
-      renderAll();
-      await syncToSheets();
+      await syncSafeChanges(recordsToUpsert, []);
     }
 
     async function deleteRecord(id) {
       if (!confirm('Padam rekod arahan ini?')) return;
-      allRecords = allRecords.filter(x => x.id !== id);
-      renderAll();
-      await syncToSheets();
+      await syncSafeChanges([], [id]);
     }
 
     async function copyPreviousMpa() {
@@ -917,22 +1271,64 @@
 
       const sourceRecords = allRecords.filter(r => (r.month || '').toLowerCase() === sourceMpa.trim().toLowerCase() && r.directive !== '__PAPER_PLACEHOLDER__');
       if (sourceRecords.length === 0) {
-        alert(`Tiada rekod ditemui bagi "${sourceMpa}".`);
+        showToast(`Tiada rekod ditemui bagi "${sourceMpa}".`, 'warn');
         return;
       }
-      if (!confirm(`Salin ${sourceRecords.length} arahan dari "${sourceMpa}" ke "${targetMpa}"?`)) return;
+      if (!confirm(`Salin ${sourceRecords.length} rekod tindakan dari "${sourceMpa}" ke "${targetMpa}"?`)) return;
 
-      sourceRecords.forEach(r => {
-        allRecords.push({
-          ...JSON.parse(JSON.stringify(r)),
-          id: 'AUD-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-          month: targetMpa,
-          updatedAt: new Date().toISOString()
-        });
+      const copied = sourceRecords.map((r, idx) => ({
+        ...JSON.parse(JSON.stringify(r)),
+        id: `AUD-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+        month: targetMpa,
+        updatedAt: new Date().toISOString()
+      }));
+
+      await syncSafeChanges(copied, []);
+    }
+
+    /* EKSPORT DATA SEMASA KE EXCEL (CSV) */
+    function exportToExcelCSV() {
+      const records = getBaseFilteredRecords();
+      if (records.length === 0) {
+        showToast('Tiada rekod untuk dimuat turun.', 'warn');
+        return;
+      }
+      const headers = [
+        'MPA / Tahun', 'Kertas Mesyuarat', 'Arahan Pengerusi', 'Jabatan Terlibat',
+        'Tarikh Akhir', 'Tarikh Maklumbalas', 'Justifikasi Jabatan',
+        'Penambahbaikan', 'Tindakan Pelaksanaan', 'Impak Urusetia',
+        'Status Lampu Isyarat', 'Status Tapisan'
+      ];
+      const escapeCSV = (val) => `"${String(val || '').replace(/"/g, '""')}"`;
+
+      const rows = records.map(r => {
+        const meta = parseMeta(r.adminNote);
+        return [
+          r.month,
+          r.finding,
+          r.directive,
+          (r.departments || []).join('; '),
+          formatDisplayDate(meta.dueDate),
+          formatDisplayDate(meta.fbDate),
+          r.justification,
+          r.improvement,
+          r.actionTaken,
+          r.impact,
+          getTrafficLabelBM(r.trafficLight),
+          getApprovalLabelBM(r.approvalStatus)
+        ].map(escapeCSV).join(',');
       });
 
-      renderAll();
-      await syncToSheets();
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const mpaName = (document.getElementById('filterMpa').value || 'MPA').replace(/[^a-zA-Z0-9]/g, '_');
+      a.href = url;
+      a.download = `Laporan_Maklumbalas_Audit_${mpaName}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Fail Excel (CSV) berjaya dimuat turun');
     }
 
     function openShareModal() {
@@ -950,8 +1346,9 @@
     function copyShareUrl() {
       const el = document.getElementById('generatedUrl');
       el.select();
+      navigator.clipboard?.writeText(el.value);
       document.execCommand('copy');
-      alert('Pautan jabatan telah disalin!');
+      showToast('Pautan khas jabatan telah disalin!');
     }
 
     function openModal(id) { document.getElementById(id).classList.remove('hidden'); document.getElementById(id).classList.add('flex'); }
